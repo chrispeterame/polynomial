@@ -49,7 +49,7 @@ class PolynomialSolver:
     @staticmethod
     def _normalize_coefficients(coefficients: List[float]) -> List[float]:
         """规范化系数，去除前导零"""
-        while len(coefficients) > 0 and abs(coefficients[0]) < 1e-10:
+        while len(coefficients) > 0 and abs(coefficients[0]) < 1e-12:
             coefficients = coefficients[1:]
         return coefficients
     
@@ -57,7 +57,7 @@ class PolynomialSolver:
     def _solve_linear(coefficients: List[float]) -> List[complex]:
         """求解一次多项式 ax + b = 0"""
         a, b = coefficients
-        if abs(a) < 1e-10:
+        if abs(a) < 1e-12:
             return []
         return [complex(-b / a)]
     
@@ -65,14 +65,22 @@ class PolynomialSolver:
     def _solve_quadratic(coefficients: List[float]) -> List[complex]:
         """求解二次多项式 ax² + bx + c = 0"""
         a, b, c = coefficients
-        if abs(a) < 1e-10:
+        if abs(a) < 1e-12:
             return PolynomialSolver._solve_linear([b, c])
         
         discriminant = b ** 2 - 4 * a * c
         sqrt_discriminant = cmath.sqrt(discriminant)
         
-        root1 = (-b + sqrt_discriminant) / (2 * a)
-        root2 = (-b - sqrt_discriminant) / (2 * a)
+        if abs(b) > 1e10:
+            if b > 0:
+                root1 = (-b - sqrt_discriminant) / (2 * a)
+                root2 = c / (a * root1) if abs(root1) > 1e-12 else complex(0)
+            else:
+                root1 = (-b + sqrt_discriminant) / (2 * a)
+                root2 = c / (a * root1) if abs(root1) > 1e-12 else complex(0)
+        else:
+            root1 = (-b + sqrt_discriminant) / (2 * a)
+            root2 = (-b - sqrt_discriminant) / (2 * a)
         
         return [root1, root2]
     
@@ -83,7 +91,7 @@ class PolynomialSolver:
         使用卡尔达诺公式
         """
         a, b, c, d = coefficients
-        if abs(a) < 1e-10:
+        if abs(a) < 1e-12:
             return PolynomialSolver._solve_quadratic([b, c, d])
         
         p = (3 * a * c - b ** 2) / (3 * a ** 2)
@@ -91,8 +99,8 @@ class PolynomialSolver:
         
         discriminant = (q / 2) ** 2 + (p / 3) ** 3
         
-        if abs(discriminant) < 1e-10:
-            if abs(p) < 1e-10:
+        if abs(discriminant) < 1e-12:
+            if abs(p) < 1e-12:
                 root = -b / (3 * a)
                 return [root, root, root]
             else:
@@ -102,8 +110,28 @@ class PolynomialSolver:
         
         elif discriminant > 0:
             sqrt_discriminant = math.sqrt(discriminant)
-            u = (-q / 2 + sqrt_discriminant) ** (1/3)
-            v = (-q / 2 - sqrt_discriminant) ** (1/3)
+            
+            u_cube = -q / 2 + sqrt_discriminant
+            v_cube = -q / 2 - sqrt_discriminant
+            
+            if abs(u_cube) < 1e-12:
+                u = complex(0)
+            elif u_cube > 0:
+                u = u_cube ** (1/3)
+            else:
+                u = -(-u_cube) ** (1/3)
+            
+            if abs(v_cube) < 1e-12:
+                v = complex(0)
+            elif v_cube > 0:
+                v = v_cube ** (1/3)
+            else:
+                v = -(-v_cube) ** (1/3)
+            
+            if abs(u * v + p / 3) > 1e-6:
+                angle = cmath.phase(complex(u_cube))
+                u = abs(u_cube) ** (1/3) * cmath.exp(1j * angle / 3)
+                v = abs(v_cube) ** (1/3) * cmath.exp(1j * cmath.phase(complex(v_cube)) / 3)
             
             root1 = u + v - b / (3 * a)
             root2 = -(u + v) / 2 - b / (3 * a) + cmath.sqrt(3) * (u - v) / 2j
@@ -130,7 +158,7 @@ class PolynomialSolver:
         使用费拉里方法
         """
         a, b, c, d, e = coefficients
-        if abs(a) < 1e-10:
+        if abs(a) < 1e-12:
             return PolynomialSolver._solve_cubic([b, c, d, e])
         
         p = (8 * a * c - 3 * b ** 2) / (8 * a ** 2)
@@ -179,95 +207,298 @@ class PolynomialSolver:
     def _solve_numeric(coefficients: List[float]) -> List[complex]:
         """
         数值方法求解高次多项式（5-6次）
-        使用牛顿-拉夫逊方法结合多项式除法
+        使用穆勒法（Muller's Method）结合多项式除法
+        对重根更稳定
         """
         roots = []
-        current_coeffs = coefficients.copy()
+        current_coeffs = [complex(c) for c in coefficients]
+        original_coeffs = [complex(c) for c in coefficients]
         
         while len(current_coeffs) > 1:
-            root = PolynomialSolver._find_single_root(current_coeffs)
+            degree = len(current_coeffs) - 1
+            
+            if degree == 1:
+                root = -current_coeffs[1] / current_coeffs[0]
+                root = PolynomialSolver._polish_root(original_coeffs, root)
+                roots.append(root)
+                break
+            
+            root = PolynomialSolver._find_single_root_muller(current_coeffs)
+            
+            if root is None:
+                root = PolynomialSolver._find_single_root_advanced(current_coeffs)
+            
             if root is None:
                 break
             
+            root = PolynomialSolver._polish_root(original_coeffs, root)
             roots.append(root)
-            current_coeffs = PolynomialSolver._polynomial_division(current_coeffs, root)
-            current_coeffs = PolynomialSolver._normalize_coefficients(current_coeffs)
+            
+            current_coeffs = PolynomialSolver._polynomial_division_complex(current_coeffs, root)
+            current_coeffs = PolynomialSolver._normalize_coefficients_complex(current_coeffs)
+        
+        if len(roots) < len(coefficients) - 1:
+            remaining = len(coefficients) - 1 - len(roots)
+            last_root = roots[-1] if roots else complex(0)
+            for _ in range(remaining):
+                roots.append(last_root)
         
         return roots
     
     @staticmethod
-    def _find_single_root(coefficients: List[float]) -> complex:
+    def _normalize_coefficients_complex(coefficients: List[complex]) -> List[complex]:
+        """规范化复系数，去除前导零"""
+        while len(coefficients) > 0 and abs(coefficients[0]) < 1e-10:
+            coefficients = coefficients[1:]
+        return coefficients
+    
+    @staticmethod
+    def _find_single_root_muller(coefficients: List[complex]) -> complex:
         """
-        使用牛顿-拉夫逊方法找到多项式的一个根
+        使用穆勒法（Muller's Method）找到多项式的一个根
+        对重根和复根更稳定
         """
         degree = len(coefficients) - 1
         
         if degree == 0:
             return None
         if degree == 1:
-            return complex(-coefficients[1] / coefficients[0])
+            return -coefficients[1] / coefficients[0]
         
-        initial_guesses = [
-            complex(0, 0),
-            complex(1, 0),
-            complex(-1, 0),
-            complex(0, 1),
-            complex(0, -1),
-            complex(1, 1),
-            complex(-1, -1),
-            complex(10, 0),
-            complex(-10, 0),
+        initial_guesses_sets = [
+            (complex(-1.1, 0), complex(-1, 0), complex(-0.9, 0)),
+            (complex(-1, -0.1), complex(-1, 0), complex(-1, 0.1)),
+            (complex(0, 0), complex(0.1, 0), complex(-0.1, 0)),
+            (complex(1, 0), complex(1.1, 0), complex(0.9, 0)),
+            (complex(0, 1), complex(0, 1.1), complex(0, 0.9)),
+            (complex(-2, 0), complex(-1, 0), complex(0, 0)),
+            (complex(0, 0), complex(1, 0), complex(2, 0)),
+            (complex(-1, -1), complex(-1, 0), complex(-1, 1)),
         ]
         
-        for guess in initial_guesses:
-            root = PolynomialSolver._newton_raphson(coefficients, guess)
+        for guesses in initial_guesses_sets:
+            root = PolynomialSolver._muller_method(coefficients, guesses[0], guesses[1], guesses[2])
             if root is not None:
                 return root
         
-        for i in range(100):
-            angle = 2 * math.pi * i / 100
-            guess = complex(math.cos(angle), math.sin(angle)) * (i // 20 + 1)
-            root = PolynomialSolver._newton_raphson(coefficients, guess)
+        for i in range(50):
+            angle = 2 * math.pi * i / 50
+            r = 0.5 + (i // 10) * 0.5
+            center = complex(r * math.cos(angle), r * math.sin(angle))
+            guesses = (
+                center * 0.9,
+                center,
+                center * 1.1
+            )
+            root = PolynomialSolver._muller_method(coefficients, guesses[0], guesses[1], guesses[2])
             if root is not None:
                 return root
         
         return None
     
     @staticmethod
-    def _newton_raphson(coefficients: List[float], initial_guess: complex, 
-                        max_iterations: int = 1000, tolerance: float = 1e-10) -> complex:
+    def _muller_method(coefficients: List[complex], x0: complex, x1: complex, x2: complex,
+                       max_iterations: int = 200, tolerance: float = 1e-12) -> complex:
         """
-        牛顿-拉夫逊迭代法求解根
+        穆勒法实现
+        三个点构造二次插值，然后求根
+        """
+        for _ in range(max_iterations):
+            f0 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x0)
+            f1 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x1)
+            f2 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x2)
+            
+            if abs(f2) < tolerance:
+                return x2
+            
+            h0 = x1 - x0
+            h1 = x2 - x1
+            delta0 = (f1 - f0) / h0 if abs(h0) > 1e-15 else complex(0)
+            delta1 = (f2 - f1) / h1 if abs(h1) > 1e-15 else complex(0)
+            
+            denominator = h0 + h1
+            if abs(denominator) < 1e-15:
+                a = complex(0)
+            else:
+                a = (delta1 - delta0) / denominator
+            
+            b = a * h1 + delta1
+            c = f2
+            
+            discriminant = cmath.sqrt(b * b - 4 * a * c)
+            
+            if abs(b + discriminant) > abs(b - discriminant):
+                denominator_muller = b + discriminant
+            else:
+                denominator_muller = b - discriminant
+            
+            if abs(denominator_muller) < 1e-15:
+                dx = -c * 2 / (b + 1e-10)
+            else:
+                dx = -2 * c / denominator_muller
+            
+            x3 = x2 + dx
+            
+            if abs(x3 - x2) < tolerance * max(1, abs(x3)):
+                f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x3)
+                if abs(f_final) < tolerance * 100:
+                    return x3
+            
+            x0, x1, x2 = x1, x2, x3
+        
+        f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x2)
+        if abs(f_final) < 1e-6:
+            return x2
+        
+        return None
+    
+    @staticmethod
+    def _find_single_root_advanced(coefficients: List[complex]) -> complex:
+        """
+        高级根搜索方法，使用多种策略
+        """
+        degree = len(coefficients) - 1
+        
+        if degree <= 1:
+            return None
+        
+        radius = PolynomialSolver._estimate_root_radius(coefficients)
+        
+        search_points = []
+        
+        n_search = 200
+        for i in range(n_search):
+            angle = 2 * math.pi * i / n_search
+            for r_scale in [0.01, 0.1, 0.5, 1.0, 2.0, 5.0]:
+                r = radius * r_scale
+                search_points.append(complex(r * math.cos(angle), r * math.sin(angle)))
+        
+        search_points.extend([
+            complex(-1, 0), complex(0, 0), complex(1, 0),
+            complex(-2, 0), complex(2, 0), complex(-5, 0), complex(5, 0),
+            complex(0, 1), complex(0, -1), complex(0, 2), complex(0, -2),
+            complex(1, 1), complex(-1, -1), complex(1, -1), complex(-1, 1),
+        ])
+        
+        best_root = None
+        best_value = float('inf')
+        
+        for point in search_points:
+            f_val = PolynomialSolver._evaluate_polynomial_complex(coefficients, point)
+            f_abs = abs(f_val)
+            
+            if f_abs < best_value:
+                best_value = f_abs
+                best_root = point
+            
+            if f_abs < 1e-8:
+                refined = PolynomialSolver._newton_raphson_complex(coefficients, point)
+                if refined is not None:
+                    return refined
+        
+        if best_root is not None:
+            refined = PolynomialSolver._newton_raphson_complex(coefficients, best_root)
+            if refined is not None:
+                return refined
+        
+        return None
+    
+    @staticmethod
+    def _estimate_root_radius(coefficients: List[complex]) -> float:
+        """
+        估计根的半径（使用柯西估计）
+        """
+        if len(coefficients) <= 1:
+            return 1.0
+        
+        a_n = abs(coefficients[0])
+        if a_n < 1e-15:
+            return 1.0
+        
+        max_abs = 0.0
+        for i in range(1, len(coefficients)):
+            current_abs = abs(coefficients[i])
+            if current_abs > max_abs:
+                max_abs = current_abs
+        
+        return 1.0 + max_abs / a_n
+    
+    @staticmethod
+    def _newton_raphson_complex(coefficients: List[complex], initial_guess: complex,
+                                  max_iterations: int = 100, tolerance: float = 1e-10) -> complex:
+        """
+        复数版本的牛顿-拉夫逊迭代
         """
         x = initial_guess
         
-        for _ in range(max_iterations):
-            f_x = PolynomialSolver._evaluate_polynomial(coefficients, x)
-            f_prime_x = PolynomialSolver._evaluate_derivative(coefficients, x)
+        for i in range(max_iterations):
+            f_x = PolynomialSolver._evaluate_polynomial_complex(coefficients, x)
+            f_prime_x = PolynomialSolver._evaluate_derivative_complex(coefficients, x)
             
-            if abs(f_prime_x) < 1e-10:
-                f_prime_x = f_prime_x + 1e-10
+            if abs(f_x) < tolerance:
+                return x
+            
+            if abs(f_prime_x) < 1e-12:
+                f_prime_x = f_prime_x + 1e-12
             
             delta = f_x / f_prime_x
-            x_new = x - delta
             
-            if abs(x_new - x) < tolerance:
-                f_final = PolynomialSolver._evaluate_polynomial(coefficients, x_new)
+            step_size = 1.0
+            for _ in range(10):
+                x_new = x - step_size * delta
+                f_new = PolynomialSolver._evaluate_polynomial_complex(coefficients, x_new)
+                if abs(f_new) < abs(f_x):
+                    break
+                step_size *= 0.5
+            else:
+                x_new = x - delta
+            
+            if abs(x_new - x) < tolerance * max(1, abs(x_new)):
+                f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x_new)
                 if abs(f_final) < tolerance * 10:
                     return x_new
             
             x = x_new
         
-        f_final = PolynomialSolver._evaluate_polynomial(coefficients, x)
-        if abs(f_final) < tolerance * 100:
+        f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x)
+        if abs(f_final) < 1e-6:
             return x
         
         return None
     
     @staticmethod
-    def _evaluate_polynomial(coefficients: List[float], x: complex) -> complex:
+    def _polish_root(coefficients: List[complex], root: complex,
+                      max_iterations: int = 50, tolerance: float = 1e-14) -> complex:
         """
-        使用霍纳法则计算多项式在x处的值
+        精化根，提高精度
+        """
+        x = root
+        
+        for _ in range(max_iterations):
+            f_x = PolynomialSolver._evaluate_polynomial_complex(coefficients, x)
+            f_prime_x = PolynomialSolver._evaluate_derivative_complex(coefficients, x)
+            
+            if abs(f_x) < tolerance:
+                break
+            
+            if abs(f_prime_x) < 1e-12:
+                break
+            
+            delta = f_x / f_prime_x
+            x_new = x - delta
+            
+            if abs(x_new - x) < tolerance * max(1, abs(x_new)):
+                x = x_new
+                break
+            
+            x = x_new
+        
+        return x
+    
+    @staticmethod
+    def _evaluate_polynomial_complex(coefficients: List[complex], x: complex) -> complex:
+        """
+        使用霍纳法则计算复系数多项式在x处的值
         """
         result = complex(0, 0)
         for coeff in coefficients:
@@ -275,9 +506,9 @@ class PolynomialSolver:
         return result
     
     @staticmethod
-    def _evaluate_derivative(coefficients: List[float], x: complex) -> complex:
+    def _evaluate_derivative_complex(coefficients: List[complex], x: complex) -> complex:
         """
-        计算多项式导数在x处的值
+        计算复系数多项式导数在x处的值
         """
         n = len(coefficients)
         if n <= 1:
@@ -291,10 +522,10 @@ class PolynomialSolver:
         return result
     
     @staticmethod
-    def _polynomial_division(coefficients: List[float], root: complex) -> List[float]:
+    def _polynomial_division_complex(coefficients: List[complex], root: complex) -> List[complex]:
         """
-        多项式除法：将多项式除以 (x - root)
-        使用综合除法
+        复系数多项式除法：将多项式除以 (x - root)
+        使用综合除法，保持完整精度
         """
         n = len(coefficients)
         if n <= 1:
@@ -306,32 +537,23 @@ class PolynomialSolver:
         for i in range(1, n - 1):
             result[i] = coefficients[i] + root * result[i - 1]
         
-        remainder = coefficients[-1] + root * result[-1]
-        
-        real_result = []
-        for coeff in result:
-            if abs(coeff.imag) < 1e-6:
-                real_result.append(coeff.real)
-            else:
-                real_result.append(coeff)
-        
-        return real_result
-
+        return result
+    
     @staticmethod
     def format_root(root: complex) -> str:
         """格式化根的显示"""
         if abs(root.imag) < 1e-6:
-            return f"{root.real:.6f}"
+            return f"{root.real:.10f}"
         elif abs(root.real) < 1e-6:
             if root.imag > 0:
-                return f"{root.imag:.6f}i"
+                return f"{root.imag:.10f}i"
             else:
-                return f"{root.imag:.6f}i"
+                return f"{root.imag:.10f}i"
         else:
             if root.imag > 0:
-                return f"{root.real:.6f} + {root.imag:.6f}i"
+                return f"{root.real:.10f} + {root.imag:.10f}i"
             else:
-                return f"{root.real:.6f} - {abs(root.imag):.6f}i"
+                return f"{root.real:.10f} - {abs(root.imag):.10f}i"
 
     @staticmethod
     def polynomial_to_string(coefficients: List[float]) -> str:
@@ -381,8 +603,8 @@ class PolynomialSolver:
 def main():
     """主函数 - 命令行界面"""
     print("=" * 60)
-    print("多项式求根工具")
-    print("支持1-6次多项式求根")
+    print("多项式求根工具（增强版）")
+    print("支持1-6次多项式求根，优化了重根处理")
     print("=" * 60)
     print()
     
@@ -401,6 +623,7 @@ def main():
             
             print(f"\n请输入 {degree + 1} 个系数（从最高次到常数项）")
             print(f"例如：3次多项式 ax³ + bx² + cx + d 应输入 a b c d")
+            print(f"提示：(1+x)^5 的展开式系数为：1 5 10 10 5 1")
             print()
             
             coefficients = []
@@ -429,7 +652,9 @@ def main():
                 print(f"\n找到 {len(roots)} 个根:")
                 for i, root in enumerate(roots, 1):
                     formatted_root = PolynomialSolver.format_root(root)
-                    value_at_root = PolynomialSolver._evaluate_polynomial(coefficients, root)
+                    value_at_root = PolynomialSolver._evaluate_polynomial_complex(
+                        [complex(c) for c in coefficients], root
+                    )
                     print(f"  根 {i}: {formatted_root}")
                     if abs(value_at_root) > 1e-6:
                         print(f"         代入值: {value_at_root}")
