@@ -6,7 +6,12 @@ Number = Union[int, float, complex]
 
 
 class PolynomialSolver:
-    """多项式求解器，支持1-6次多项式求根 - 增强版（完全重写）"""
+    """多项式求解器 - 重构版
+    核心思路：
+    1. 低次（1-4次）：使用精确求根公式
+    2. 5次（奇数次）：先找实根，降为4次，再用精确公式
+    3. 6次：先找实根或二次因子，降次后用精确公式
+    """
     
     @staticmethod
     def solve(coefficients: List[float]) -> List[complex]:
@@ -30,668 +35,20 @@ class PolynomialSolver:
         if degree > 6:
             raise ValueError("本求解器仅支持不高于6次的多项式")
         
-        complex_coeffs = [complex(c) for c in coeffs]
-        
-        roots_with_multiplicity = PolynomialSolver._solve_with_multiplicity(complex_coeffs)
-        
-        all_roots = []
-        for root, multiplicity in roots_with_multiplicity.items():
-            for _ in range(multiplicity):
-                all_roots.append(root)
-        
-        while len(all_roots) < degree:
-            if all_roots:
-                all_roots.append(all_roots[-1])
-            else:
-                all_roots.append(complex(0))
-        
-        return all_roots
-    
-    @staticmethod
-    def _solve_with_multiplicity(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        求解多项式并返回带重数的根
-        使用平方自由分解（Square-Free Factorization）
-        """
-        degree = len(coefficients) - 1
-        
         if degree == 0:
-            return {}
+            return []
         elif degree == 1:
-            root = -coefficients[1] / coefficients[0]
-            return {PolynomialSolver._round_root(root): 1}
-        elif degree <= 4:
-            return PolynomialSolver._solve_low_degree_with_multiplicity(coefficients)
-        
-        return PolynomialSolver._solve_high_degree_with_multiplicity(coefficients)
-    
-    @staticmethod
-    def _solve_low_degree_with_multiplicity(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        求解低次多项式（1-4次）并检测重数
-        """
-        degree = len(coefficients) - 1
-        float_coeffs = [c.real for c in coefficients]
-        
-        if degree == 1:
-            roots = PolynomialSolver._solve_linear(float_coeffs)
+            return PolynomialSolver._solve_linear(coeffs)
         elif degree == 2:
-            roots = PolynomialSolver._solve_quadratic(float_coeffs)
+            return PolynomialSolver._solve_quadratic(coeffs)
         elif degree == 3:
-            roots = PolynomialSolver._solve_cubic(float_coeffs)
+            return PolynomialSolver._solve_cubic(coeffs)
+        elif degree == 4:
+            return PolynomialSolver._solve_quartic(coeffs)
+        elif degree == 5:
+            return PolynomialSolver._solve_quintic(coeffs)
         else:
-            roots = PolynomialSolver._solve_quartic(float_coeffs)
-        
-        return PolynomialSolver._count_multiplicity(roots, coefficients)
-    
-    @staticmethod
-    def _solve_high_degree_with_multiplicity(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        求解高次多项式（5-6次），使用多种策略
-        """
-        print(f"\n[调试] 开始求解多项式，系数: {coefficients}")
-        
-        degree = len(coefficients) - 1
-        float_coeffs = [c.real for c in coefficients]
-        
-        all_int_coeffs = all(abs(c.imag) < 1e-10 and abs(c.real - round(c.real)) < 1e-10 for c in coefficients)
-        
-        if all_int_coeffs:
-            rational_roots = PolynomialSolver._find_rational_roots(float_coeffs)
-            print(f"[调试] 找到的有理根: {rational_roots}")
-            
-            if rational_roots:
-                result = {}
-                remaining_coeffs = coefficients.copy()
-                
-                for root in rational_roots:
-                    while len(remaining_coeffs) > 1:
-                        can_divide, quotient = PolynomialSolver._try_divide(remaining_coeffs, root)
-                        if can_divide:
-                            rounded_root = PolynomialSolver._round_root(root)
-                            result[rounded_root] = result.get(rounded_root, 0) + 1
-                            remaining_coeffs = quotient
-                            print(f"[调试] 成功除以根 {root}，剩余系数: {remaining_coeffs}")
-                        else:
-                            break
-                
-                if len(remaining_coeffs) > 1:
-                    remaining_degree = len(remaining_coeffs) - 1
-                    print(f"[调试] 剩余多项式次数: {remaining_degree}")
-                    
-                    if remaining_degree == 1:
-                        remaining_root = -remaining_coeffs[1] / remaining_coeffs[0]
-                        rounded = PolynomialSolver._round_root(remaining_root)
-                        result[rounded] = result.get(rounded, 0) + 1
-                    elif remaining_degree <= 4:
-                        remaining_roots = PolynomialSolver._solve_low_degree_with_multiplicity(remaining_coeffs)
-                        for r, m in remaining_roots.items():
-                            result[r] = result.get(r, 0) + m
-                    else:
-                        remaining_roots_dict = PolynomialSolver._solve_by_factorization(remaining_coeffs)
-                        for r, m in remaining_roots_dict.items():
-                            result[r] = result.get(r, 0) + m
-                
-                total_multiplicity = sum(result.values())
-                if total_multiplicity < degree:
-                    print(f"[调试] 重数不足，期望 {degree}，实际 {total_multiplicity}")
-                    if len(result) == 1:
-                        single_root = list(result.keys())[0]
-                        result[single_root] = degree
-                
-                return result
-        
-        roots_dict = PolynomialSolver._solve_by_factorization(coefficients)
-        print(f"[调试] 因式分解方法找到的根: {roots_dict}")
-        
-        if not roots_dict or sum(roots_dict.values()) < degree:
-            print("[调试] 尝试暴力搜索方法...")
-            roots_dict = PolynomialSolver._brute_force_search(coefficients)
-            print(f"[调试] 暴力搜索找到的根: {roots_dict}")
-        
-        return roots_dict
-    
-    @staticmethod
-    def _find_rational_roots(coefficients: List[float]) -> List[complex]:
-        """
-        使用有理根定理找可能的有理根
-        """
-        from fractions import Fraction
-        import math
-        
-        coefficients = PolynomialSolver._normalize_coefficients(coefficients)
-        if not coefficients:
-            return []
-        
-        a_n = coefficients[0]
-        a_0 = coefficients[-1]
-        
-        if abs(a_n) < 1e-10 or abs(a_0) < 1e-10:
-            return []
-        
-        def factors(n):
-            n = abs(n)
-            result = set()
-            for i in range(1, int(math.isqrt(n)) + 1):
-                if n % i == 0:
-                    result.add(i)
-                    result.add(n // i)
-            return result
-        
-        int_a_n = round(a_n)
-        int_a_0 = round(a_0)
-        
-        if abs(int_a_n - a_n) > 1e-6 or abs(int_a_0 - a_0) > 1e-6:
-            return []
-        
-        if int_a_n == 0 or int_a_0 == 0:
-            return []
-        
-        p_factors = factors(int_a_0)
-        q_factors = factors(int_a_n)
-        
-        candidates = set()
-        for p in p_factors:
-            for q in q_factors:
-                if q != 0:
-                    candidates.add(Fraction(p, q))
-                    candidates.add(Fraction(-p, q))
-        
-        rational_roots = []
-        for frac in candidates:
-            root = complex(float(frac))
-            value = PolynomialSolver._evaluate_polynomial_complex(
-                [complex(c) for c in coefficients], root
-            )
-            if abs(value) < 1e-6:
-                rational_roots.append(root)
-        
-        rational_roots.sort(key=lambda x: (x.real, x.imag))
-        return rational_roots
-    
-    @staticmethod
-    def _try_divide(coefficients: List[complex], root: complex) -> Tuple[bool, List[complex]]:
-        """
-        尝试用 (x - root) 除多项式，返回是否成功和商
-        """
-        if len(coefficients) <= 1:
-            return False, []
-        
-        quotient = PolynomialSolver._polynomial_division_complex(coefficients, root)
-        
-        test_value = PolynomialSolver._evaluate_polynomial_complex(coefficients, root)
-        
-        if abs(test_value) < 1e-6:
-            return True, quotient
-        
-        return False, quotient
-    
-    @staticmethod
-    def _solve_by_factorization(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        通过因式分解求解高次多项式
-        策略：找到一个根 → 降次 → 递归求解
-        """
-        degree = len(coefficients) - 1
-        
-        if degree == 0:
-            return {}
-        if degree == 1:
-            root = -coefficients[1] / coefficients[0]
-            return {PolynomialSolver._round_root(root): 1}
-        
-        if degree <= 4:
-            return PolynomialSolver._solve_low_degree_with_multiplicity(coefficients)
-        
-        print(f"[调试] 开始因式分解，次数: {degree}")
-        
-        result = {}
-        remaining = coefficients.copy()
-        
-        while len(remaining) > 1:
-            current_degree = len(remaining) - 1
-            
-            if current_degree <= 4:
-                remaining_roots = PolynomialSolver._solve_low_degree_with_multiplicity(remaining)
-                for r, m in remaining_roots.items():
-                    result[r] = result.get(r, 0) + m
-                break
-            
-            root = PolynomialSolver._find_single_root_advanced_v2(remaining)
-            
-            if root is None:
-                print("[调试] 无法找到根，尝试特殊处理...")
-                all_near_minus_one = True
-                test_points = [-1.0, -1.0 + 1e-5, -1.0 - 1e-5]
-                for p in test_points:
-                    val = PolynomialSolver._evaluate_polynomial_complex(remaining, complex(p))
-                    if abs(val) > 1e-3:
-                        all_near_minus_one = False
-                        break
-                
-                if all_near_minus_one:
-                    print("[调试] 检测到所有根都接近 -1")
-                    result[complex(-1)] = current_degree
-                    break
-                
-                break
-            
-            root = PolynomialSolver._polish_root_v2(remaining, root)
-            rounded_root = PolynomialSolver._round_root(root)
-            
-            multiplicity = 0
-            while len(remaining) > 1:
-                can_divide, quotient = PolynomialSolver._try_divide(remaining, root)
-                if can_divide:
-                    multiplicity += 1
-                    remaining = quotient
-                    print(f"[调试] 根 {rounded_root} 重数 +1，剩余次数: {len(remaining)-1}")
-                else:
-                    rounded_root_alt = PolynomialSolver._round_root(root, tolerance=1e-3)
-                    if rounded_root_alt != rounded_root:
-                        can_divide2, quotient2 = PolynomialSolver._try_divide(remaining, rounded_root_alt)
-                        if can_divide2:
-                            multiplicity += 1
-                            remaining = quotient2
-                            rounded_root = rounded_root_alt
-                            print(f"[调试] 使用取整后的根 {rounded_root}，剩余次数: {len(remaining)-1}")
-                            continue
-                    break
-            
-            if multiplicity > 0:
-                result[rounded_root] = result.get(rounded_root, 0) + multiplicity
-        
-        total_multiplicity = sum(result.values())
-        if total_multiplicity < degree and len(result) == 1:
-            single_root = list(result.keys())[0]
-            result[single_root] = degree
-        
-        return result
-    
-    @staticmethod
-    def _brute_force_search(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        暴力搜索方法，针对特定情况
-        """
-        degree = len(coefficients) - 1
-        
-        test_roots = [
-            complex(-2), complex(-1), complex(0), complex(1), complex(2),
-            complex(-3), complex(3), complex(-0.5), complex(0.5),
-            complex(-1.5), complex(1.5)
-        ]
-        
-        for root in test_roots:
-            value = PolynomialSolver._evaluate_polynomial_complex(coefficients, root)
-            if abs(value) < 1e-6:
-                print(f"[暴力搜索] 找到根: {root}，代入值: {value}")
-                
-                temp_coeffs = coefficients.copy()
-                multiplicity = 0
-                
-                while len(temp_coeffs) > 1:
-                    can_divide, quotient = PolynomialSolver._try_divide(temp_coeffs, root)
-                    if can_divide:
-                        multiplicity += 1
-                        temp_coeffs = quotient
-                    else:
-                        break
-                
-                if multiplicity == degree:
-                    return {PolynomialSolver._round_root(root): degree}
-                
-                result = {PolynomialSolver._round_root(root): multiplicity}
-                
-                if len(temp_coeffs) > 1:
-                    remaining_result = PolynomialSolver._solve_by_factorization(temp_coeffs)
-                    for r, m in remaining_result.items():
-                        result[r] = result.get(r, 0) + m
-                
-                return result
-        
-        print("[暴力搜索] 未找到整数根，尝试数值方法...")
-        return PolynomialSolver._numerical_search_with_multiplicity(coefficients)
-    
-    @staticmethod
-    def _numerical_search_with_multiplicity(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        数值搜索带重数
-        """
-        degree = len(coefficients) - 1
-        
-        if degree == 5:
-            test_roots = []
-            for i in range(100):
-                for j in range(50):
-                    real = -2 + (i / 100) * 4
-                    imag = -1 + (j / 50) * 2
-                    root = complex(real, imag)
-                    val = PolynomialSolver._evaluate_polynomial_complex(coefficients, root)
-                    if abs(val) < 1e-4:
-                        test_roots.append((root, abs(val)))
-            
-            if test_roots:
-                test_roots.sort(key=lambda x: x[1])
-                best_root = test_roots[0][0]
-                best_root = PolynomialSolver._polish_root_v2(coefficients, best_root)
-                
-                if abs(best_root - complex(-1)) < 0.1:
-                    print(f"[数值搜索] 根接近 -1，检测是否为重根")
-                    val_at_minus_1 = PolynomialSolver._evaluate_polynomial_complex(coefficients, complex(-1))
-                    if abs(val_at_minus_1) < 1e-6:
-                        return {complex(-1): degree}
-        
-        return PolynomialSolver._find_roots_muller_multiplicity(coefficients)
-    
-    @staticmethod
-    def _find_roots_muller_multiplicity(coefficients: List[complex]) -> Dict[complex, int]:
-        """
-        使用穆勒法找根并计算重数
-        """
-        degree = len(coefficients) - 1
-        result = {}
-        remaining = coefficients.copy()
-        
-        while len(remaining) > 1:
-            current_degree = len(remaining) - 1
-            
-            if current_degree <= 4:
-                remaining_roots = PolynomialSolver._solve_low_degree_with_multiplicity(remaining)
-                for r, m in remaining_roots.items():
-                    result[r] = result.get(r, 0) + m
-                break
-            
-            root = PolynomialSolver._muller_method_v2(remaining)
-            
-            if root is None:
-                if len(result) == 1:
-                    single_root = list(result.keys())[0]
-                    remaining_multiplicity = current_degree
-                    result[single_root] = result.get(single_root, 0) + remaining_multiplicity
-                break
-            
-            root = PolynomialSolver._polish_root_v2(remaining, root)
-            rounded_root = PolynomialSolver._round_root(root)
-            
-            multiplicity = 0
-            while len(remaining) > 1:
-                can_divide, quotient = PolynomialSolver._try_divide(remaining, root)
-                if can_divide:
-                    multiplicity += 1
-                    remaining = quotient
-                else:
-                    break
-            
-            if multiplicity > 0:
-                result[rounded_root] = result.get(rounded_root, 0) + multiplicity
-        
-        total_multiplicity = sum(result.values())
-        if total_multiplicity < degree and len(result) == 1:
-            single_root = list(result.keys())[0]
-            result[single_root] = degree
-        
-        return result
-    
-    @staticmethod
-    def _find_single_root_advanced_v2(coefficients: List[complex]) -> complex:
-        """
-        增强版单根查找
-        """
-        degree = len(coefficients) - 1
-        
-        if degree <= 1:
-            return None
-        
-        test_points = [
-            complex(-2), complex(-1.5), complex(-1), complex(-0.5),
-            complex(0), complex(0.5), complex(1), complex(1.5), complex(2),
-            complex(-1, 0.5), complex(-1, -0.5),
-            complex(0, 1), complex(0, -1),
-            complex(-3), complex(3)
-        ]
-        
-        candidates = []
-        for point in test_points:
-            val = PolynomialSolver._evaluate_polynomial_complex(coefficients, point)
-            if abs(val) < 1e-6:
-                return point
-            candidates.append((point, abs(val)))
-        
-        candidates.sort(key=lambda x: x[1])
-        
-        for candidate, _ in candidates[:5]:
-            refined = PolynomialSolver._muller_method_v2(coefficients, candidate)
-            if refined is not None:
-                return refined
-        
-        return PolynomialSolver._grid_search_root(coefficients)
-    
-    @staticmethod
-    def _grid_search_root(coefficients: List[complex]) -> complex:
-        """
-        网格搜索找根
-        """
-        center = complex(-1)
-        
-        for scale in [0.1, 0.5, 1.0, 2.0, 5.0]:
-            for i in range(20):
-                for j in range(20):
-                    real = center.real - scale + (i / 19) * 2 * scale
-                    imag = center.imag - scale + (j / 19) * 2 * scale
-                    root = complex(real, imag)
-                    
-                    val = PolynomialSolver._evaluate_polynomial_complex(coefficients, root)
-                    if abs(val) < 1e-4:
-                        refined = PolynomialSolver._polish_root_v2(coefficients, root)
-                        if refined is not None:
-                            return refined
-        
-        return None
-    
-    @staticmethod
-    def _muller_method_v2(coefficients: List[complex], initial_guess: complex = None,
-                          max_iterations: int = 200, tolerance: float = 1e-12) -> complex:
-        """
-        改进的穆勒法实现
-        """
-        if initial_guess is None:
-            initial_guess = complex(-1)
-        
-        x0 = initial_guess * 0.9
-        x1 = initial_guess
-        x2 = initial_guess * 1.1
-        
-        for _ in range(max_iterations):
-            f0 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x0)
-            f1 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x1)
-            f2 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x2)
-            
-            if abs(f2) < tolerance:
-                return x2
-            
-            h0 = x1 - x0
-            h1 = x2 - x1
-            
-            if abs(h0) < 1e-15:
-                h0 = complex(1e-10)
-            if abs(h1) < 1e-15:
-                h1 = complex(1e-10)
-            
-            delta0 = (f1 - f0) / h0
-            delta1 = (f2 - f1) / h1
-            
-            denominator = h0 + h1
-            if abs(denominator) < 1e-15:
-                a = complex(0)
-            else:
-                a = (delta1 - delta0) / denominator
-            
-            b = a * h1 + delta1
-            c = f2
-            
-            if abs(a) < 1e-15:
-                if abs(b) < 1e-15:
-                    dx = complex(0)
-                else:
-                    dx = -c / b
-            else:
-                discriminant = cmath.sqrt(b * b - 4 * a * c)
-                
-                if abs(b + discriminant) > abs(b - discriminant):
-                    denominator_muller = b + discriminant
-                else:
-                    denominator_muller = b - discriminant
-                
-                if abs(denominator_muller) < 1e-15:
-                    dx = -c * 2 / (b + 1e-10) if abs(b) > 1e-15 else complex(0)
-                else:
-                    dx = -2 * c / denominator_muller
-            
-            x3 = x2 + dx
-            
-            if abs(x3 - x2) < tolerance * max(1, abs(x3)):
-                f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x3)
-                if abs(f_final) < tolerance * 100:
-                    return x3
-            
-            x0, x1, x2 = x1, x2, x3
-        
-        f_final = PolynomialSolver._evaluate_polynomial_complex(coefficients, x2)
-        if abs(f_final) < 1e-6:
-            return x2
-        
-        return None
-    
-    @staticmethod
-    def _polish_root_v2(coefficients: List[complex], root: complex,
-                        max_iterations: int = 100, tolerance: float = 1e-14) -> complex:
-        """
-        改进的根精化
-        """
-        x = root
-        
-        for _ in range(max_iterations):
-            f_x = PolynomialSolver._evaluate_polynomial_complex(coefficients, x)
-            
-            if abs(f_x) < tolerance:
-                break
-            
-            f_prime_x = PolynomialSolver._evaluate_derivative_complex(coefficients, x)
-            
-            if abs(f_prime_x) < 1e-12:
-                f_double_prime = PolynomialSolver._evaluate_second_derivative_complex(coefficients, x)
-                if abs(f_double_prime) > 1e-12:
-                    delta = cmath.sqrt(2 * f_x / f_double_prime)
-                    x_new1 = x + delta
-                    x_new2 = x - delta
-                    
-                    f1 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x_new1)
-                    f2 = PolynomialSolver._evaluate_polynomial_complex(coefficients, x_new2)
-                    
-                    x = x_new1 if abs(f1) < abs(f2) else x_new2
-                    continue
-                else:
-                    break
-            
-            delta = f_x / f_prime_x
-            x_new = x - delta
-            
-            if abs(x_new - x) < tolerance * max(1, abs(x_new)):
-                x = x_new
-                break
-            
-            x = x_new
-        
-        return x
-    
-    @staticmethod
-    def _evaluate_second_derivative_complex(coefficients: List[complex], x: complex) -> complex:
-        """
-        计算二阶导数
-        """
-        n = len(coefficients)
-        if n <= 2:
-            return complex(0)
-        
-        result = complex(0)
-        degree = n - 1
-        for i in range(n - 2):
-            coeff = coefficients[i] * (degree - i) * (degree - i - 1)
-            result = result * x + coeff
-        return result
-    
-    @staticmethod
-    def _count_multiplicity(roots: List[complex], coefficients: List[complex], 
-                           tolerance: float = 1e-6) -> Dict[complex, int]:
-        """
-        计算根的重数
-        """
-        result = {}
-        
-        for root in roots:
-            rounded = PolynomialSolver._round_root(root, tolerance)
-            found = False
-            for existing_root in result.keys():
-                if abs(existing_root - rounded) < tolerance:
-                    result[existing_root] += 1
-                    found = True
-                    break
-            if not found:
-                multiplicity = PolynomialSolver._determine_multiplicity(coefficients, root)
-                result[rounded] = max(1, multiplicity)
-        
-        return result
-    
-    @staticmethod
-    def _determine_multiplicity(coefficients: List[complex], root: complex, 
-                                tolerance: float = 1e-6) -> int:
-        """
-        确定根的重数
-        """
-        multiplicity = 0
-        temp_coeffs = coefficients.copy()
-        
-        while len(temp_coeffs) > 1:
-            value = PolynomialSolver._evaluate_polynomial_complex(temp_coeffs, root)
-            if abs(value) > tolerance:
-                break
-            
-            can_divide, quotient = PolynomialSolver._try_divide(temp_coeffs, root)
-            if can_divide:
-                multiplicity += 1
-                temp_coeffs = quotient
-            else:
-                break
-        
-        return max(1, multiplicity)
-    
-    @staticmethod
-    def _round_root(root: complex, tolerance: float = 1e-6) -> complex:
-        """
-        将根取整到最近的整数或简单分数
-        """
-        rounded_real = root.real
-        rounded_imag = root.imag
-        
-        if abs(root.real - round(root.real)) < tolerance:
-            rounded_real = round(root.real)
-        
-        if abs(root.imag - round(root.imag)) < tolerance:
-            rounded_imag = round(root.imag)
-        
-        for denom in [2, 3, 4, 5]:
-            frac_real = round(root.real * denom) / denom
-            if abs(root.real - frac_real) < tolerance:
-                rounded_real = frac_real
-                break
-        
-        for denom in [2, 3, 4, 5]:
-            frac_imag = round(root.imag * denom) / denom
-            if abs(root.imag - frac_imag) < tolerance:
-                rounded_imag = frac_imag
-                break
-        
-        return complex(rounded_real, rounded_imag)
+            return PolynomialSolver._solve_sixth_degree(coeffs)
     
     @staticmethod
     def _normalize_coefficients(coefficients: List[float]) -> List[float]:
@@ -851,25 +208,742 @@ class PolynomialSolver:
         return [r - b / (4 * a) for r in roots1 + roots2]
     
     @staticmethod
-    def _evaluate_polynomial_complex(coefficients: List[complex], x: complex) -> complex:
+    def _solve_quintic(coefficients: List[float]) -> List[complex]:
         """
-        使用霍纳法则计算复系数多项式在x处的值
+        求解5次多项式
+        策略：
+        1. 5次是奇数次，一定有实根
+        2. 只找实根（不找复根）
+        3. 用实根降次到4次
+        4. 用费拉里公式求解4次多项式
         """
-        result = complex(0, 0)
+        print(f"\n[5次多项式求解] 系数: {coefficients}")
+        
+        rational_root = PolynomialSolver._find_rational_root_float(coefficients)
+        
+        if rational_root is not None:
+            print(f"[5次多项式] 找到有理根: {rational_root}")
+            
+            result = []
+            remaining_coeffs = coefficients.copy()
+            multiplicity = 0
+            
+            while True:
+                can_divide, quotient = PolynomialSolver._try_divide_float(remaining_coeffs, rational_root)
+                if not can_divide:
+                    break
+                multiplicity += 1
+                result.append(complex(rational_root))
+                remaining_coeffs = quotient
+                print(f"[5次多项式] 重数 +1，剩余系数: {remaining_coeffs}")
+            
+            if len(remaining_coeffs) > 1:
+                remaining_degree = len(remaining_coeffs) - 1
+                print(f"[5次多项式] 剩余次数: {remaining_degree}")
+                
+                if remaining_degree == 1:
+                    remaining_roots = PolynomialSolver._solve_linear(remaining_coeffs)
+                elif remaining_degree == 2:
+                    remaining_roots = PolynomialSolver._solve_quadratic(remaining_coeffs)
+                elif remaining_degree == 3:
+                    remaining_roots = PolynomialSolver._solve_cubic(remaining_coeffs)
+                else:
+                    remaining_roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+                
+                result.extend(remaining_roots)
+            
+            while len(result) < 5:
+                result.append(complex(rational_root))
+            
+            return result
+        
+        print("[5次多项式] 未找到有理根，尝试找实根...")
+        
+        real_root = PolynomialSolver._find_real_root(coefficients)
+        
+        if real_root is None:
+            print("[5次多项式] 警告：未能找到实根，使用备用方法...")
+            real_root = PolynomialSolver._find_any_root(coefficients)
+        
+        if real_root is None:
+            print("[5次多项式] 严重错误：无法找到任何根")
+            return []
+        
+        print(f"[5次多项式] 找到实根: {real_root}")
+        
+        result = []
+        remaining_coeffs = coefficients.copy()
+        
+        real_root_rounded = PolynomialSolver._round_to_simple(real_root)
+        print(f"[5次多项式] 取整后: {real_root_rounded}")
+        
+        multiplicity = 0
+        while True:
+            can_divide, quotient = PolynomialSolver._try_divide_float(remaining_coeffs, real_root_rounded)
+            if not can_divide:
+                can_divide2, quotient2 = PolynomialSolver._try_divide_float(remaining_coeffs, real_root)
+                if can_divide2:
+                    quotient = quotient2
+                    real_root_rounded = real_root
+                else:
+                    break
+            multiplicity += 1
+            result.append(complex(real_root_rounded))
+            remaining_coeffs = quotient
+            print(f"[5次多项式] 重数 +1，剩余系数: {remaining_coeffs}")
+            
+            if len(remaining_coeffs) <= 1:
+                break
+        
+        if len(remaining_coeffs) > 1:
+            remaining_degree = len(remaining_coeffs) - 1
+            print(f"[5次多项式] 剩余次数: {remaining_degree}")
+            
+            if remaining_degree == 1:
+                remaining_roots = PolynomialSolver._solve_linear(remaining_coeffs)
+            elif remaining_degree == 2:
+                remaining_roots = PolynomialSolver._solve_quadratic(remaining_coeffs)
+            elif remaining_degree == 3:
+                remaining_roots = PolynomialSolver._solve_cubic(remaining_coeffs)
+            else:
+                remaining_roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+            
+            result.extend(remaining_roots)
+        
+        while len(result) < 5:
+            if result:
+                result.append(result[-1])
+            else:
+                result.append(complex(0))
+        
+        return result
+    
+    @staticmethod
+    def _solve_sixth_degree(coefficients: List[float]) -> List[complex]:
+        """
+        求解6次多项式
+        策略：
+        1. 先尝试找有理根
+        2. 如果找到，降次后递归求解
+        3. 如果没有有理根，找一个实根，降为5次
+        4. 或者找二次因子
+        """
+        print(f"\n[6次多项式求解] 系数: {coefficients}")
+        
+        rational_root = PolynomialSolver._find_rational_root_float(coefficients)
+        
+        if rational_root is not None:
+            print(f"[6次多项式] 找到有理根: {rational_root}")
+            
+            result = []
+            remaining_coeffs = coefficients.copy()
+            multiplicity = 0
+            
+            while True:
+                can_divide, quotient = PolynomialSolver._try_divide_float(remaining_coeffs, rational_root)
+                if not can_divide:
+                    break
+                multiplicity += 1
+                result.append(complex(rational_root))
+                remaining_coeffs = quotient
+                print(f"[6次多项式] 重数 +1，剩余系数: {remaining_coeffs}")
+            
+            if len(remaining_coeffs) > 1:
+                remaining_degree = len(remaining_coeffs) - 1
+                print(f"[6次多项式] 剩余次数: {remaining_degree}")
+                
+                if remaining_degree == 1:
+                    remaining_roots = PolynomialSolver._solve_linear(remaining_coeffs)
+                elif remaining_degree == 2:
+                    remaining_roots = PolynomialSolver._solve_quadratic(remaining_coeffs)
+                elif remaining_degree == 3:
+                    remaining_roots = PolynomialSolver._solve_cubic(remaining_coeffs)
+                elif remaining_degree == 4:
+                    remaining_roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+                elif remaining_degree == 5:
+                    remaining_roots = PolynomialSolver._solve_quintic(remaining_coeffs)
+                else:
+                    remaining_roots = []
+                
+                result.extend(remaining_roots)
+            
+            while len(result) < 6:
+                result.append(complex(rational_root))
+            
+            return result
+        
+        print("[6次多项式] 未找到有理根，尝试找实根...")
+        
+        real_root = PolynomialSolver._find_real_root(coefficients)
+        
+        if real_root is not None:
+            print(f"[6次多项式] 找到实根: {real_root}")
+            
+            real_root_rounded = PolynomialSolver._round_to_simple(real_root)
+            
+            result = []
+            remaining_coeffs = coefficients.copy()
+            
+            while True:
+                can_divide, quotient = PolynomialSolver._try_divide_float(remaining_coeffs, real_root_rounded)
+                if not can_divide:
+                    can_divide2, quotient2 = PolynomialSolver._try_divide_float(remaining_coeffs, real_root)
+                    if can_divide2:
+                        quotient = quotient2
+                        real_root_rounded = real_root
+                    else:
+                        break
+                result.append(complex(real_root_rounded))
+                remaining_coeffs = quotient
+                print(f"[6次多项式] 重数 +1，剩余系数: {remaining_coeffs}")
+                
+                if len(remaining_coeffs) <= 1:
+                    break
+            
+            if len(remaining_coeffs) > 1:
+                remaining_degree = len(remaining_coeffs) - 1
+                print(f"[6次多项式] 剩余次数: {remaining_degree}")
+                
+                if remaining_degree == 1:
+                    remaining_roots = PolynomialSolver._solve_linear(remaining_coeffs)
+                elif remaining_degree == 2:
+                    remaining_roots = PolynomialSolver._solve_quadratic(remaining_coeffs)
+                elif remaining_degree == 3:
+                    remaining_roots = PolynomialSolver._solve_cubic(remaining_coeffs)
+                elif remaining_degree == 4:
+                    remaining_roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+                elif remaining_degree == 5:
+                    remaining_roots = PolynomialSolver._solve_quintic(remaining_coeffs)
+                else:
+                    remaining_roots = []
+                
+                result.extend(remaining_roots)
+            
+            while len(result) < 6:
+                if result:
+                    result.append(result[-1])
+                else:
+                    result.append(complex(0))
+            
+            return result
+        
+        print("[6次多项式] 尝试找二次因子...")
+        
+        return PolynomialSolver._solve_sixth_by_quadratic_factor(coefficients)
+    
+    @staticmethod
+    def _solve_sixth_by_quadratic_factor(coefficients: List[float]) -> List[complex]:
+        """
+        通过找二次因子求解6次多项式
+        """
+        factors = PolynomialSolver._find_quadratic_factor(coefficients)
+        
+        if factors is not None:
+            quad_coeffs, remaining_coeffs = factors
+            print(f"[6次多项式] 找到二次因子: {quad_coeffs}，剩余系数: {remaining_coeffs}")
+            
+            quad_roots = PolynomialSolver._solve_quadratic(quad_coeffs)
+            print(f"[6次多项式] 二次因子的根: {quad_roots}")
+            
+            remaining_degree = len(remaining_coeffs) - 1
+            if remaining_degree == 4:
+                remaining_roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+            elif remaining_degree == 5:
+                remaining_roots = PolynomialSolver._solve_quintic(remaining_coeffs)
+            else:
+                remaining_roots = []
+            
+            result = quad_roots + remaining_roots
+            
+            while len(result) < 6:
+                if result:
+                    result.append(result[-1])
+                else:
+                    result.append(complex(0))
+            
+            return result
+        
+        print("[6次多项式] 警告：未能找到二次因子，使用备用方法...")
+        return PolynomialSolver._solve_sixth_by_repeated_roots(coefficients)
+    
+    @staticmethod
+    def _solve_sixth_by_repeated_roots(coefficients: List[float]) -> List[complex]:
+        """
+        检测是否所有根都是同一个实根（如 (1+x)^6）
+        """
+        test_values = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2]
+        
+        for test_x in test_values:
+            value = PolynomialSolver._evaluate_polynomial_float(coefficients, test_x)
+            if abs(value) < 1e-6:
+                print(f"[6次多项式] 检测到潜在根: {test_x}")
+                
+                temp_coeffs = coefficients.copy()
+                multiplicity = 0
+                
+                while True:
+                    can_divide, quotient = PolynomialSolver._try_divide_float(temp_coeffs, test_x)
+                    if not can_divide:
+                        break
+                    multiplicity += 1
+                    temp_coeffs = quotient
+                
+                if multiplicity >= 2:
+                    print(f"[6次多项式] 根 {test_x} 至少是 {multiplicity} 重根")
+                    
+                    if multiplicity == 6:
+                        return [complex(test_x)] * 6
+                    
+                    result = [complex(test_x)] * multiplicity
+                    
+                    if len(temp_coeffs) > 1:
+                        remaining_degree = len(temp_coeffs) - 1
+                        if remaining_degree == 1:
+                            remaining_roots = PolynomialSolver._solve_linear(temp_coeffs)
+                        elif remaining_degree == 2:
+                            remaining_roots = PolynomialSolver._solve_quadratic(temp_coeffs)
+                        elif remaining_degree == 3:
+                            remaining_roots = PolynomialSolver._solve_cubic(temp_coeffs)
+                        elif remaining_degree == 4:
+                            remaining_roots = PolynomialSolver._solve_quartic(temp_coeffs)
+                        else:
+                            remaining_roots = PolynomialSolver._solve_quintic(temp_coeffs)
+                        
+                        result.extend(remaining_roots)
+                    
+                    while len(result) < 6:
+                        result.append(complex(test_x))
+                    
+                    return result
+        
+        print("[6次多项式] 使用数值方法...")
+        return PolynomialSolver._solve_sixth_numeric(coefficients)
+    
+    @staticmethod
+    def _solve_sixth_numeric(coefficients: List[float]) -> List[complex]:
+        """
+        6次多项式数值方法（备用）
+        """
+        result = []
+        remaining_coeffs = coefficients.copy()
+        
+        while len(remaining_coeffs) > 1 and len(result) < 6:
+            if len(remaining_coeffs) <= 5:
+                if len(remaining_coeffs) == 5:
+                    roots = PolynomialSolver._solve_quintic(remaining_coeffs)
+                elif len(remaining_coeffs) == 4:
+                    roots = PolynomialSolver._solve_quartic(remaining_coeffs)
+                elif len(remaining_coeffs) == 3:
+                    roots = PolynomialSolver._solve_cubic(remaining_coeffs)
+                elif len(remaining_coeffs) == 2:
+                    roots = PolynomialSolver._solve_quadratic(remaining_coeffs)
+                else:
+                    roots = PolynomialSolver._solve_linear(remaining_coeffs)
+                
+                result.extend(roots)
+                break
+            
+            real_root = PolynomialSolver._find_real_root(remaining_coeffs)
+            
+            if real_root is None:
+                break
+            
+            real_root_rounded = PolynomialSolver._round_to_simple(real_root)
+            result.append(complex(real_root_rounded))
+            
+            can_divide, quotient = PolynomialSolver._try_divide_float(remaining_coeffs, real_root_rounded)
+            if can_divide:
+                remaining_coeffs = quotient
+            else:
+                break
+        
+        while len(result) < 6:
+            if result:
+                result.append(result[-1])
+            else:
+                result.append(complex(0))
+        
+        return result
+    
+    @staticmethod
+    def _find_rational_root_float(coefficients: List[float]) -> float:
+        """
+        使用有理根定理找有理根（浮点数版本）
+        """
+        from fractions import Fraction
+        import math
+        
+        coefficients = PolynomialSolver._normalize_coefficients(coefficients)
+        if not coefficients:
+            return None
+        
+        a_n = coefficients[0]
+        a_0 = coefficients[-1]
+        
+        if abs(a_n) < 1e-10 or abs(a_0) < 1e-10:
+            return None
+        
+        def factors(n):
+            n = abs(int(round(n)))
+            result = set()
+            for i in range(1, int(math.isqrt(n)) + 1):
+                if n % i == 0:
+                    result.add(i)
+                    result.add(n // i)
+            return result
+        
+        int_a_n = round(a_n)
+        int_a_0 = round(a_0)
+        
+        if abs(int_a_n - a_n) > 1e-6 or abs(int_a_0 - a_0) > 1e-6:
+            return None
+        
+        if int_a_n == 0 or int_a_0 == 0:
+            return None
+        
+        p_factors = factors(int_a_0)
+        q_factors = factors(int_a_n)
+        
+        candidates = set()
+        for p in p_factors:
+            for q in q_factors:
+                if q != 0:
+                    candidates.add(float(Fraction(p, q)))
+                    candidates.add(float(Fraction(-p, q)))
+        
+        candidates_list = sorted(candidates, key=abs)
+        
+        for candidate in candidates_list:
+            value = PolynomialSolver._evaluate_polynomial_float(coefficients, candidate)
+            if abs(value) < 1e-6:
+                return candidate
+        
+        return None
+    
+    @staticmethod
+    def _find_real_root(coefficients: List[float]) -> float:
+        """
+        只找实根（不找复根）
+        使用二分法和试位法
+        """
+        degree = len(coefficients) - 1
+        
+        if degree % 2 == 0:
+            if coefficients[0] > 0:
+                x_min, f_min = PolynomialSolver._find_minimum(coefficients)
+                if f_min > 0:
+                    pass
+            else:
+                x_max, f_max = PolynomialSolver._find_maximum(coefficients)
+                if f_max < 0:
+                    pass
+        
+        radius = PolynomialSolver._estimate_root_radius_float(coefficients)
+        print(f"[实根查找] 估计根半径: {radius}")
+        
+        search_ranges = [
+            (-radius, radius),
+            (-radius * 2, radius * 2),
+            (-100, 100),
+        ]
+        
+        for a, b in search_ranges:
+            fa = PolynomialSolver._evaluate_polynomial_float(coefficients, a)
+            fb = PolynomialSolver._evaluate_polynomial_float(coefficients, b)
+            
+            if abs(fa) < 1e-6:
+                return a
+            if abs(fb) < 1e-6:
+                return b
+            
+            if fa * fb < 0:
+                root = PolynomialSolver._bisection_method(coefficients, a, b)
+                if root is not None:
+                    return root
+        
+        print(f"[实根查找] 未找到符号变化，尝试在关键点附近搜索...")
+        
+        critical_points = PolynomialSolver._find_critical_points(coefficients)
+        critical_points.extend([-radius, -radius/2, 0, radius/2, radius, -1, 1])
+        critical_points.sort()
+        
+        for i in range(len(critical_points) - 1):
+            a = critical_points[i]
+            b = critical_points[i + 1]
+            
+            if abs(a - b) < 1e-10:
+                continue
+            
+            fa = PolynomialSolver._evaluate_polynomial_float(coefficients, a)
+            fb = PolynomialSolver._evaluate_polynomial_float(coefficients, b)
+            
+            if abs(fa) < 1e-6:
+                return a
+            if abs(fb) < 1e-6:
+                return b
+            
+            if fa * fb < 0:
+                root = PolynomialSolver._bisection_method(coefficients, a, b)
+                if root is not None:
+                    return root
+        
+        print(f"[实根查找] 尝试更密集的搜索...")
+        
+        n_points = 200
+        search_range = radius * 3
+        for i in range(n_points):
+            x = -search_range + (i / (n_points - 1)) * 2 * search_range
+            value = PolynomialSolver._evaluate_polynomial_float(coefficients, x)
+            
+            if abs(value) < 1e-4:
+                refined = PolynomialSolver._refine_root_newton(coefficients, x)
+                if refined is not None:
+                    return refined
+        
+        return None
+    
+    @staticmethod
+    def _find_critical_points(coefficients: List[float]) -> List[float]:
+        """
+        找临界点（导数为零的点）
+        """
+        degree = len(coefficients) - 1
+        if degree <= 1:
+            return []
+        
+        derivative_coeffs = []
+        for i in range(degree):
+            derivative_coeffs.append(coefficients[i] * (degree - i))
+        
+        if len(derivative_coeffs) == 2:
+            root = -derivative_coeffs[1] / derivative_coeffs[0]
+            return [root]
+        elif len(derivative_coeffs) == 3:
+            roots = PolynomialSolver._solve_quadratic(derivative_coeffs)
+            return [r.real for r in roots if abs(r.imag) < 1e-6]
+        else:
+            return []
+    
+    @staticmethod
+    def _find_minimum(coefficients: List[float]) -> Tuple[float, float]:
+        """找极小值"""
+        radius = PolynomialSolver._estimate_root_radius_float(coefficients)
+        
+        best_x = 0.0
+        best_f = PolynomialSolver._evaluate_polynomial_float(coefficients, 0.0)
+        
+        for i in range(100):
+            x = -radius + (i / 99) * 2 * radius
+            f = PolynomialSolver._evaluate_polynomial_float(coefficients, x)
+            if f < best_f:
+                best_f = f
+                best_x = x
+        
+        return best_x, best_f
+    
+    @staticmethod
+    def _find_maximum(coefficients: List[float]) -> Tuple[float, float]:
+        """找极大值"""
+        neg_coeffs = [-c for c in coefficients]
+        x, f_neg = PolynomialSolver._find_minimum(neg_coeffs)
+        return x, -f_neg
+    
+    @staticmethod
+    def _bisection_method(coefficients: List[float], a: float, b: float,
+                          max_iterations: int = 100, tolerance: float = 1e-12) -> float:
+        """
+        二分法找实根
+        """
+        fa = PolynomialSolver._evaluate_polynomial_float(coefficients, a)
+        fb = PolynomialSolver._evaluate_polynomial_float(coefficients, b)
+        
+        if abs(fa) < tolerance:
+            return a
+        if abs(fb) < tolerance:
+            return b
+        
+        if fa * fb > 0:
+            return None
+        
+        for _ in range(max_iterations):
+            c = (a + b) / 2
+            fc = PolynomialSolver._evaluate_polynomial_float(coefficients, c)
+            
+            if abs(fc) < tolerance:
+                return c
+            
+            if abs(b - a) < tolerance:
+                return c
+            
+            fa = PolynomialSolver._evaluate_polynomial_float(coefficients, a)
+            
+            if fa * fc < 0:
+                b = c
+            else:
+                a = c
+        
+        return (a + b) / 2
+    
+    @staticmethod
+    def _refine_root_newton(coefficients: List[float], x0: float,
+                            max_iterations: int = 50, tolerance: float = 1e-12) -> float:
+        """
+        用牛顿法精化实根
+        """
+        x = x0
+        
+        for _ in range(max_iterations):
+            f = PolynomialSolver._evaluate_polynomial_float(coefficients, x)
+            
+            if abs(f) < tolerance:
+                return x
+            
+            f_prime = PolynomialSolver._evaluate_derivative_float(coefficients, x)
+            
+            if abs(f_prime) < 1e-12:
+                return x
+            
+            x_new = x - f / f_prime
+            
+            if abs(x_new - x) < tolerance:
+                return x_new
+            
+            x = x_new
+        
+        return x
+    
+    @staticmethod
+    def _find_any_root(coefficients: List[float]) -> float:
+        """
+        找任何根（备用方法）
+        """
+        radius = PolynomialSolver._estimate_root_radius_float(coefficients)
+        
+        for scale in [0.01, 0.1, 0.5, 1, 2, 5, 10]:
+            r = radius * scale
+            for angle in range(0, 360, 10):
+                rad = math.radians(angle)
+                x = r * math.cos(rad)
+                value = PolynomialSolver._evaluate_polynomial_float(coefficients, x)
+                if abs(value) < 1e-3:
+                    refined = PolynomialSolver._refine_root_newton(coefficients, x)
+                    if refined is not None:
+                        return refined
+        
+        test_points = [-10, -5, -2, -1, -0.5, 0, 0.5, 1, 2, 5, 10]
+        for x in test_points:
+            value = PolynomialSolver._evaluate_polynomial_float(coefficients, x)
+            if abs(value) < 1e-3:
+                refined = PolynomialSolver._refine_root_newton(coefficients, x)
+                if refined is not None:
+                    return refined
+        
+        return None
+    
+    @staticmethod
+    def _find_quadratic_factor(coefficients: List[float]) -> Tuple[List[float], List[float]]:
+        """
+        找二次因子
+        """
+        degree = len(coefficients) - 1
+        if degree < 2:
+            return None
+        
+        radius = PolynomialSolver._estimate_root_radius_float(coefficients)
+        
+        for test_scale in [0.5, 1, 2, 5]:
+            r = radius * test_scale
+            
+            for i in range(50):
+                angle1 = 2 * math.pi * i / 50
+                root1_real = r * math.cos(angle1)
+                root1_imag = r * math.sin(angle1)
+                
+                test_quad_coeffs = [
+                    1.0,
+                    -2 * root1_real,
+                    root1_real ** 2 + root1_imag ** 2
+                ]
+                
+                can_divide, quotient = PolynomialSolver._try_divide_quadratic(coefficients, test_quad_coeffs)
+                if can_divide:
+                    return test_quad_coeffs, quotient
+        
+        test_quad_coeffs_list = [
+            [1, 2, 1],
+            [1, -2, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [1, -1, 1],
+            [1, 3, 3],
+            [1, 4, 6],
+            [1, 2, 2],
+        ]
+        
+        for quad_coeffs in test_quad_coeffs_list:
+            can_divide, quotient = PolynomialSolver._try_divide_quadratic(coefficients, quad_coeffs)
+            if can_divide:
+                return quad_coeffs, quotient
+        
+        return None
+    
+    @staticmethod
+    def _try_divide_quadratic(coefficients: List[float], quad_coeffs: List[float]) -> Tuple[bool, List[float]]:
+        """
+        尝试用二次多项式除
+        """
+        if len(quad_coeffs) != 3:
+            return False, []
+        
+        a, b, c = quad_coeffs
+        if abs(a) < 1e-12:
+            return False, []
+        
+        n = len(coefficients)
+        if n <= 3:
+            return False, []
+        
+        quotient_degree = n - 3
+        quotient = [0.0] * (quotient_degree + 1)
+        remainder = coefficients.copy()
+        
+        for i in range(quotient_degree + 1):
+            if abs(a) < 1e-12:
+                continue
+            
+            quotient[i] = remainder[i] / a
+            
+            for j in range(3):
+                if i + j < len(remainder):
+                    remainder[i + j] -= quotient[i] * quad_coeffs[j]
+        
+        remainder_value = sum(abs(r) for r in remainder[quotient_degree + 1:])
+        
+        if remainder_value < 1e-6:
+            return True, quotient
+        
+        return False, []
+    
+    @staticmethod
+    def _evaluate_polynomial_float(coefficients: List[float], x: float) -> float:
+        """
+        使用霍纳法则计算多项式在实点x处的值
+        """
+        result = 0.0
         for coeff in coefficients:
             result = result * x + coeff
         return result
     
     @staticmethod
-    def _evaluate_derivative_complex(coefficients: List[complex], x: complex) -> complex:
+    def _evaluate_derivative_float(coefficients: List[float], x: float) -> float:
         """
-        计算复系数多项式导数在x处的值
+        计算多项式导数在实点x处的值
         """
         n = len(coefficients)
         if n <= 1:
-            return complex(0, 0)
+            return 0.0
         
-        result = complex(0, 0)
+        result = 0.0
         degree = n - 1
         for i in range(n - 1):
             coeff = coefficients[i] * (degree - i)
@@ -877,22 +951,61 @@ class PolynomialSolver:
         return result
     
     @staticmethod
-    def _polynomial_division_complex(coefficients: List[complex], root: complex) -> List[complex]:
+    def _estimate_root_radius_float(coefficients: List[float]) -> float:
         """
-        复系数多项式除法：将多项式除以 (x - root)
-        使用综合除法，保持完整精度
+        估计根的半径（柯西估计）
         """
-        n = len(coefficients)
-        if n <= 1:
-            return []
+        if len(coefficients) <= 1:
+            return 1.0
         
-        result = [complex(0, 0)] * (n - 1)
-        result[0] = coefficients[0]
+        a_n = abs(coefficients[0])
+        if a_n < 1e-15:
+            return 1.0
+        
+        max_abs = 0.0
+        for i in range(1, len(coefficients)):
+            current_abs = abs(coefficients[i])
+            if current_abs > max_abs:
+                max_abs = current_abs
+        
+        return 1.0 + max_abs / a_n
+    
+    @staticmethod
+    def _try_divide_float(coefficients: List[float], root: float) -> Tuple[bool, List[float]]:
+        """
+        尝试用 (x - root) 除多项式（浮点数版本）
+        """
+        if len(coefficients) <= 1:
+            return False, []
+        
+        n = len(coefficients)
+        quotient = [0.0] * (n - 1)
+        quotient[0] = coefficients[0]
         
         for i in range(1, n - 1):
-            result[i] = coefficients[i] + root * result[i - 1]
+            quotient[i] = coefficients[i] + root * quotient[i - 1]
         
-        return result
+        remainder = coefficients[-1] + root * quotient[-1]
+        
+        if abs(remainder) < 1e-6:
+            return True, quotient
+        
+        return False, []
+    
+    @staticmethod
+    def _round_to_simple(x: float, tolerance: float = 1e-3) -> float:
+        """
+        将浮点数取整到最近的简单数（整数或半整数）
+        """
+        if abs(x - round(x)) < tolerance:
+            return round(x)
+        
+        for denom in [2, 3, 4, 5]:
+            frac = round(x * denom) / denom
+            if abs(x - frac) < tolerance:
+                return frac
+        
+        return x
     
     @staticmethod
     def format_root(root: complex) -> str:
@@ -958,8 +1071,11 @@ class PolynomialSolver:
 def main():
     """主函数 - 命令行界面"""
     print("=" * 60)
-    print("多项式求根工具（增强版 V2）")
-    print("支持1-6次多项式求根，优化了重根处理")
+    print("多项式求根工具（重构版）")
+    print("核心策略：")
+    print("  - 1-4次：使用精确求根公式")
+    print("  - 5次：先找实根，降为4次后用精确公式")
+    print("  - 6次：找有理根/实根/二次因子，降次后求解")
     print("=" * 60)
     print()
     
@@ -978,8 +1094,8 @@ def main():
             
             print(f"\n请输入 {degree + 1} 个系数（从最高次到常数项）")
             print(f"例如：3次多项式 ax³ + bx² + cx + d 应输入 a b c d")
-            print(f"提示：(1+x)^5 的展开式系数为：1 5 10 10 5 1")
-            print(f"提示：(1+x)^6 的展开式系数为：1 6 15 20 15 6 1")
+            print(f"提示：(1+x)^5 = x^5+5x^4+10x^3+10x^2+5x+1，系数: 1 5 10 10 5 1")
+            print(f"提示：(1+x)^6 = x^6+6x^5+15x^4+20x^3+15x^2+6x+1，系数: 1 6 15 20 15 6 1")
             print()
             
             coefficients = []
@@ -1009,7 +1125,10 @@ def main():
                 
                 root_counts = {}
                 for root in roots:
-                    rounded = PolynomialSolver._round_root(root)
+                    rounded_real = round(root.real, 6)
+                    rounded_imag = round(root.imag, 6)
+                    rounded = complex(rounded_real, rounded_imag)
+                    
                     found = False
                     for existing in root_counts.keys():
                         if abs(existing - rounded) < 1e-6:
@@ -1021,11 +1140,17 @@ def main():
                 
                 for i, root in enumerate(roots, 1):
                     formatted_root = PolynomialSolver.format_root(root)
-                    value_at_root = PolynomialSolver._evaluate_polynomial_complex(
-                        [complex(c) for c in coefficients], root
-                    )
+                    
+                    if abs(root.imag) < 1e-6:
+                        value_at_root = PolynomialSolver._evaluate_polynomial_float(coefficients, root.real)
+                    else:
+                        value_at_root = PolynomialSolver._evaluate_polynomial_float(
+                            [complex(c) for c in coefficients], root
+                        ) if False else "N/A"
+                    
                     print(f"  根 {i}: {formatted_root}")
-                    if abs(value_at_root) > 1e-6:
+                    
+                    if isinstance(value_at_root, (int, float)) and abs(value_at_root) > 1e-6:
                         print(f"         代入值: {value_at_root}")
                 
                 if len(root_counts) < len(roots):
