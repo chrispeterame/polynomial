@@ -5,6 +5,23 @@ from typing import List, Union, Tuple
 Number = Union[int, float, complex]
 
 
+def _complex_cbrt(z: complex) -> complex:
+    """
+    计算复数的主立方根
+    使用极坐标形式计算，确保数值稳定性
+    """
+    if abs(z) < 1e-20:
+        return complex(0, 0)
+    
+    r = abs(z)
+    theta = cmath.phase(z)
+    
+    r_cbrt = r ** (1/3)
+    theta_cbrt = theta / 3
+    
+    return r_cbrt * complex(math.cos(theta_cbrt), math.sin(theta_cbrt))
+
+
 class PolynomialSolver:
     """多项式求解器，支持1-6次多项式求根"""
     
@@ -102,8 +119,13 @@ class PolynomialSolver:
         
         elif discriminant > 0:
             sqrt_discriminant = math.sqrt(discriminant)
-            u = (-q / 2 + sqrt_discriminant) ** (1/3)
-            v = (-q / 2 - sqrt_discriminant) ** (1/3)
+            u_term = complex(-q / 2 + sqrt_discriminant)
+            v_term = complex(-q / 2 - sqrt_discriminant)
+            u = _complex_cbrt(u_term)
+            v = _complex_cbrt(v_term)
+            
+            if abs(u * v + p / 3) > 1e-10:
+                v = (-p / 3) / u
             
             root1 = u + v - b / (3 * a)
             root2 = -(u + v) / 2 - b / (3 * a) + cmath.sqrt(3) * (u - v) / 2j
@@ -238,17 +260,30 @@ class PolynomialSolver:
                         max_iterations: int = 1000, tolerance: float = 1e-10) -> complex:
         """
         牛顿-拉夫逊迭代法求解根
+        改进数值稳定性：当导数接近零时停止迭代，避免除零错误
         """
         x = initial_guess
+        best_x = x
+        best_f = abs(PolynomialSolver._evaluate_polynomial(coefficients, x))
         
         for _ in range(max_iterations):
             f_x = PolynomialSolver._evaluate_polynomial(coefficients, x)
             f_prime_x = PolynomialSolver._evaluate_derivative(coefficients, x)
             
-            if abs(f_prime_x) < 1e-10:
-                f_prime_x = f_prime_x + 1e-10
+            current_f = abs(f_x)
+            if current_f < best_f:
+                best_f = current_f
+                best_x = x
+            
+            if abs(f_prime_x) < 1e-12:
+                break
             
             delta = f_x / f_prime_x
+            
+            step_size = abs(delta)
+            if step_size > 1e10:
+                break
+            
             x_new = x - delta
             
             if abs(x_new - x) < tolerance:
@@ -258,9 +293,9 @@ class PolynomialSolver:
             
             x = x_new
         
-        f_final = PolynomialSolver._evaluate_polynomial(coefficients, x)
+        f_final = PolynomialSolver._evaluate_polynomial(coefficients, best_x)
         if abs(f_final) < tolerance * 100:
-            return x
+            return best_x
         
         return None
     
@@ -291,31 +326,27 @@ class PolynomialSolver:
         return result
     
     @staticmethod
-    def _polynomial_division(coefficients: List[float], root: complex) -> List[float]:
+    def _polynomial_division(coefficients: List[float], root: complex) -> List[complex]:
         """
         多项式除法：将多项式除以 (x - root)
-        使用综合除法
+        使用综合除法，返回复数系数列表以保持精度
         """
         n = len(coefficients)
         if n <= 1:
             return []
         
         result = [complex(0, 0)] * (n - 1)
-        result[0] = coefficients[0]
+        result[0] = complex(coefficients[0])
         
         for i in range(1, n - 1):
-            result[i] = coefficients[i] + root * result[i - 1]
+            result[i] = complex(coefficients[i]) + root * result[i - 1]
         
-        remainder = coefficients[-1] + root * result[-1]
+        remainder = complex(coefficients[-1]) + root * result[-1]
         
-        real_result = []
-        for coeff in result:
-            if abs(coeff.imag) < 1e-6:
-                real_result.append(coeff.real)
-            else:
-                real_result.append(coeff)
+        if abs(remainder) > 1e-6:
+            pass
         
-        return real_result
+        return result
 
     @staticmethod
     def format_root(root: complex) -> str:
@@ -323,10 +354,7 @@ class PolynomialSolver:
         if abs(root.imag) < 1e-6:
             return f"{root.real:.6f}"
         elif abs(root.real) < 1e-6:
-            if root.imag > 0:
-                return f"{root.imag:.6f}i"
-            else:
-                return f"{root.imag:.6f}i"
+            return f"{root.imag:.6f}i"
         else:
             if root.imag > 0:
                 return f"{root.real:.6f} + {root.imag:.6f}i"

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多项式求根工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .input-section {
+            margin-bottom: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .form-group select,
+        .form-group input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e1e5e9;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        
+        .form-group select:focus,
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .coefficients-input {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .coeff-item {
+            text-align: center;
+        }
+        
+        .coeff-item label {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+            font-weight: normal;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 14px 30px;
+            font-size: 16px;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .result-section {
+            margin-top: 30px;
+            padding-top: 30px;
+            border-top: 2px solid #e1e5e9;
+        }
+        
+        .result-section h3 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+        
+        .polynomial-display {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 18px;
+            color: #333;
+            border-left: 4px solid #667eea;
+        }
+        
+        .roots-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .root-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
+            padding: 15px 20px;
+            border-radius: 10px;
+            border-left: 4px solid #764ba2;
+        }
+        
+        .root-card .root-index {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .root-card .root-value {
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            color: #333;
+            font-weight: 600;
+        }
+        
+        .root-card .root-verification {
+            font-size: 12px;
+            color: #28a745;
+            margin-top: 5px;
+        }
+        
+        .root-card .root-verification.error {
+            color: #dc3545;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error-message {
+            background: #fff3f3;
+            color: #dc3545;
+            padding: 15px 20px;
+            border-radius: 10px;
+            border-left: 4px solid #dc3545;
+            margin-top: 20px;
+        }
+        
+        .examples {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        
+        .examples h4 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+        
+        .example-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .example-btn {
+            padding: 8px 16px;
+            background: white;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            color: #667eea;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .example-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+        
+        .info-section {
+            margin-top: 30px;
+            padding: 20px;
+            background: linear-gradient(135deg, #e8f4fd 0%, #f0f4ff 100%);
+            border-radius: 10px;
+        }
+        
+        .info-section h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .info-section p {
+            color: #555;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔢 多项式求根工具</h1>
+            <p>支持1-6次多项式求根，使用解析方法和数值方法结合</p>
+        </div>
+        
+        <div class="content">
+            <div class="input-section">
+                <div class="form-group">
+                    <label for="degree">选择多项式次数</label>
+                    <select id="degree" onchange="updateCoefficientInputs()">
+                        <option value="1">1次 (线性)</option>
+                        <option value="2">2次 (二次)</option>
+                        <option value="3">3次 (三次)</option>
+                        <option value="4">4次 (四次)</option>
+                        <option value="5">5次 (五次)</option>
+                        <option value="6">6次 (六次)</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>输入系数（从最高次到常数项）</label>
+                    <div id="coefficients-container" class="coefficients-input">
+                    </div>
+                </div>
+                
+                <button class="btn" id="solve-btn" onclick="solvePolynomial()">
+                    🔍 求解多项式
+                </button>
+            </div>
+            
+            <div id="result-section" class="result-section" style="display: none;">
+            </div>
+            
+            <div class="examples">
+                <h4>📚 示例多项式</h4>
+                <div class="example-list">
+                    <button class="example-btn" onclick="loadExample('quadratic')">x² - 3x + 2</button>
+                    <button class="example-btn" onclick="loadExample('cubic')">x³ - 6x² + 11x - 6</button>
+                    <button class="example-btn" onclick="loadExample('quartic')">x⁴ - 10x³ + 35x² - 50x + 24</button>
+                    <button class="example-btn" onclick="loadExample('complex')">x² + 2x + 2</button>
+                    <button class="example-btn" onclick="loadExample('zeroRoots')">x⁴ - 4x²</button>
+                </div>
+            </div>
+            
+            <div class="info-section">
+                <h4>ℹ️ 使用说明</h4>
+                <p>
+                    <strong>输入格式：</strong>系数从最高次到常数项依次输入。例如，多项式 2x³ + 3x² - 4x + 5 
+                    应输入系数：2, 3, -4, 5。<br><br>
+                    <strong>求解方法：</strong>1-4次多项式使用解析方法（卡尔达诺公式、费拉里方法），
+                    5-6次多项式使用数值方法（牛顿-拉夫逊迭代结合多项式除法）。<br><br>
+                    <strong>结果验证：</strong>每个根都会显示代入多项式后的值，以验证根的正确性。
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const examples = {
+            quadratic: {
+                degree: 2,
+                coefficients: [1, -3, 2],
+                description: 'x² - 3x + 2 = 0 (根: 1, 2)'
+            },
+            cubic: {
+                degree: 3,
+                coefficients: [1, -6, 11, -6],
+                description: 'x³ - 6x² + 11x - 6 = 0 (根: 1, 2, 3)'
+            },
+            quartic: {
+                degree: 4,
+                coefficients: [1, -10, 35, -50, 24],
+                description: 'x⁴ - 10x³ + 35x² - 50x + 24 = 0 (根: 1, 2, 3, 4)'
+            },
+            complex: {
+                degree: 2,
+                coefficients: [1, 2, 2],
+                description: 'x² + 2x + 2 = 0 (复根: -1±i)'
+            },
+            zeroRoots: {
+                degree: 4,
+                coefficients: [1, 0, -4, 0, 0],
+                description: 'x⁴ - 4x² = 0 (根: 0, 0, 2, -2)'
+            }
+        };
+
+        function updateCoefficientInputs() {
+            const degree = parseInt(document.getElementById('degree').value);
+            const container = document.getElementById('coefficients-container');
+            container.innerHTML = '';
+            
+            for (let i = 0; i <= degree; i++) {
+                const currentDegree = degree - i;
+                let termName;
+                if (currentDegree === 0) {
+                    termName = '常数项';
+                } else if (currentDegree === 1) {
+                    termName = 'x项';
+                } else {
+                    termName = `x^${currentDegree}项`;
+                }
+                
+                const div = document.createElement('div');
+                div.className = 'coeff-item';
+                div.innerHTML = `
+                    <label>${termName}</label>
+                    <input type="number" id="coeff-${i}" step="any" value="${i === 0 ? '1' : '0'}" placeholder="系数">
+                `;
+                container.appendChild(div);
+            }
+        }
+
+        function loadExample(exampleName) {
+            const example = examples[exampleName];
+            document.getElementById('degree').value = example.degree;
+            updateCoefficientInputs();
+            
+            example.coefficients.forEach((coeff, index) => {
+                const input = document.getElementById(`coeff-${index}`);
+                if (input) {
+                    input.value = coeff;
+                }
+            });
+        }
+
+        function getCoefficients() {
+            const degree = parseInt(document.getElementById('degree').value);
+            const coefficients = [];
+            
+            for (let i = 0; i <= degree; i++) {
+                const input = document.getElementById(`coeff-${i}`);
+                const value = parseFloat(input.value);
+                if (isNaN(value)) {
+                    throw new Error(`请输入有效的系数：${input.previousElementSibling.textContent}`);
+                }
+                coefficients.push(value);
+            }
+            
+            return coefficients;
+        }
+
+        async function solvePolynomial() {
+            const resultSection = document.getElementById('result-section');
+            const solveBtn = document.getElementById('solve-btn');
+            
+            try {
+                const coefficients = getCoefficients();
+                
+                solveBtn.disabled = true;
+                solveBtn.textContent = '⏳ 计算中...';
+                
+                resultSection.style.display = 'block';
+                resultSection.innerHTML = `
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>正在计算多项式的根...</p>
+                    </div>
+                `;
+                
+                const response = await fetch('/api/solve', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ coefficients: coefficients }),
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || '求解失败');
+                }
+                
+                displayResults(data);
+                
+            } catch (error) {
+                resultSection.style.display = 'block';
+                resultSection.innerHTML = `
+                    <div class="error-message">
+                        <strong>错误：</strong>${error.message}
+                    </div>
+                `;
+            } finally {
+                solveBtn.disabled = false;
+                solveBtn.textContent = '🔍 求解多项式';
+            }
+        }
+
+        function displayResults(data) {
+            const resultSection = document.getElementById('result-section');
+            
+            let html = `
+                <h3>📊 求解结果</h3>
+                <div class="polynomial-display">
+                    <strong>多项式：</strong>${data.polynomial}
+                </div>
+            `;
+            
+            if (data.roots && data.roots.length > 0) {
+                html += `
+                    <p style="margin-bottom: 15px; color: #28a745;">
+                        ✅ 找到 ${data.roots.length} 个根：
+                    </p>
+                    <div class="roots-container">
+                `;
+                
+                data.roots.forEach((root, index) => {
+                    const verification = data.verification ? data.verification[index] : null;
+                    let verificationClass = 'root-verification';
+                    let verificationText = '';
+                    
+                    if (verification !== null) {
+                        if (Math.abs(verification) < 1e-6) {
+                            verificationClass += '';
+                            verificationText = `✓ 验证通过 (f(x) = ${verification.toExponential(2)})`;
+                        } else {
+                            verificationClass += ' error';
+                            verificationText = `⚠ 验证值: ${verification.toExponential(2)}`;
+                        }
+                    }
+                    
+                    html += `
+                        <div class="root-card">
+                            <div class="root-index">根 ${index + 1}</div>
+                            <div class="root-value">${root.formatted}</div>
+                            ${verificationText ? `<div class="${verificationClass}">${verificationText}</div>` : ''}
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+            } else {
+                html += `
+                    <p style="color: #dc3545;">
+                        ❌ 未找到根
+                    </p>
+                `;
+            }
+            
+            resultSection.innerHTML = html;
+        }
+
+        updateCoefficientInputs();
+    </script>
+</body>
+</html>
