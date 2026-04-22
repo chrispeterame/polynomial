@@ -1,12 +1,19 @@
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask_cors import CORS
 from polynomial_solver import PolynomialSolver
 import os
+import sys
 
 app = Flask(__name__)
+CORS(app)
 
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/static/<path:filename>')
+def static_files(filename):
+    return send_from_directory('static', filename)
 
 @app.route('/api/solve', methods=['POST'])
 def solve():
