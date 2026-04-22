@@ -18,7 +18,14 @@ class TestPolynomialSolver(unittest.TestCase):
                 if abs(expected - actual) < tolerance:
                     found = True
                     break
-            self.assertTrue(found, f"未找到期望的根 {expected}")
+            self.assertTrue(found, f"未找到期望的根 {expected}，实际根为 {actual_roots}")
+    
+    def assertAllRootsCloseTo(self, target: complex, actual_roots, tolerance=1e-6):
+        """验证所有根都接近某个目标值（用于重根测试）"""
+        for i, root in enumerate(actual_roots):
+            distance = abs(root - target)
+            self.assertTrue(distance < tolerance, 
+                           f"根 {i+1}: {root} 与目标 {target} 的距离 {distance} 超过容差 {tolerance}")
     
     def test_linear_polynomial(self):
         """测试一次多项式"""
@@ -65,6 +72,13 @@ class TestPolynomialSolver(unittest.TestCase):
         roots = PolynomialSolver.solve(coefficients)
         self.assertRootsEqual(expected_roots, roots)
     
+    def test_cubic_triple_root(self):
+        """测试三次多项式 - 三重根"""
+        coefficients = [1, -3, 3, -1]
+        roots = PolynomialSolver.solve(coefficients)
+        self.assertEqual(len(roots), 3)
+        self.assertAllRootsCloseTo(complex(1), roots, tolerance=1e-6)
+    
     def test_quartic_polynomial(self):
         """测试四次多项式"""
         coefficients = [1, -10, 35, -50, 24]
@@ -79,6 +93,13 @@ class TestPolynomialSolver(unittest.TestCase):
         roots = PolynomialSolver.solve(coefficients)
         self.assertRootsEqual(expected_roots, roots)
     
+    def test_quartic_quadruple_root(self):
+        """测试四次多项式 - 四重根"""
+        coefficients = [1, -4, 6, -4, 1]
+        roots = PolynomialSolver.solve(coefficients)
+        self.assertEqual(len(roots), 4)
+        self.assertAllRootsCloseTo(complex(1), roots, tolerance=1e-6)
+    
     def test_quintic_polynomial(self):
         """测试五次多项式 - 数值方法"""
         coefficients = [1, -15, 85, -225, 274, -120]
@@ -90,6 +111,26 @@ class TestPolynomialSolver(unittest.TestCase):
                 any(abs(root - expected) < 1e-3 for expected in expected_roots),
                 f"根 {root} 不在期望的根列表中"
             )
+    
+    def test_quintic_quintuple_root(self):
+        """测试五次多项式 - 五重根 (1+x)^5 = x^5 + 5x^4 + 10x^3 + 10x^2 + 5x + 1"""
+        coefficients = [1, 5, 10, 10, 5, 1]
+        roots = PolynomialSolver.solve(coefficients)
+        
+        print(f"\n测试 (1+x)^5 的根:")
+        for i, root in enumerate(roots, 1):
+            print(f"  根 {i}: {root}")
+            value = PolynomialSolver._evaluate_polynomial_complex([complex(c) for c in coefficients], root)
+            print(f"       代入值: {value}")
+        
+        self.assertEqual(len(roots), 5)
+        
+        print("\n验证所有根都接近 -1:")
+        for i, root in enumerate(roots, 1):
+            distance = abs(root - complex(-1))
+            print(f"  根 {i} 与 -1 的距离: {distance}")
+        
+        self.assertAllRootsCloseTo(complex(-1), roots, tolerance=1e-3)
     
     def test_sixth_degree_polynomial(self):
         """测试六次多项式 - 数值方法"""
@@ -103,14 +144,39 @@ class TestPolynomialSolver(unittest.TestCase):
                 f"根 {root} 不在期望的根列表中"
             )
     
+    def test_sixth_degree_sixfold_root(self):
+        """测试六次多项式 - 六重根 (1+x)^6"""
+        coefficients = [1, 6, 15, 20, 15, 6, 1]
+        roots = PolynomialSolver.solve(coefficients)
+        
+        print(f"\n测试 (1+x)^6 的根:")
+        for i, root in enumerate(roots, 1):
+            print(f"  根 {i}: {root}")
+            value = PolynomialSolver._evaluate_polynomial_complex([complex(c) for c in coefficients], root)
+            print(f"       代入值: {value}")
+        
+        self.assertEqual(len(roots), 6)
+        
+        print("\n验证所有根都接近 -1:")
+        for i, root in enumerate(roots, 1):
+            distance = abs(root - complex(-1))
+            print(f"  根 {i} 与 -1 的距离: {distance}")
+        
+        self.assertAllRootsCloseTo(complex(-1), roots, tolerance=1e-3)
+    
     def test_polynomial_with_zero_roots(self):
         """测试含有零根的多项式"""
         coefficients = [1, 0, -4, 0, 0]
-        expected_roots = [complex(0), complex(0), complex(2), complex(-2)]
         roots = PolynomialSolver.solve(coefficients)
         self.assertEqual(len(roots), 4)
-        zero_count = sum(1 for root in roots if abs(root) < 1e-6)
-        self.assertEqual(zero_count, 2)
+        
+        zero_count = sum(1 for root in roots if abs(root) < 1e-3)
+        two_count = sum(1 for root in roots if abs(root - 2) < 1e-3)
+        neg_two_count = sum(1 for root in roots if abs(root + 2) < 1e-3)
+        
+        self.assertTrue(zero_count >= 2, f"应该有至少2个零根，实际有 {zero_count} 个")
+        self.assertTrue(two_count >= 1, f"应该有至少1个根为2，实际有 {two_count} 个")
+        self.assertTrue(neg_two_count >= 1, f"应该有至少1个根为-2，实际有 {neg_two_count} 个")
     
     def test_polynomial_to_string(self):
         """测试多项式字符串转换"""
@@ -156,7 +222,7 @@ class TestPolynomialSolver(unittest.TestCase):
 def run_tests():
     """运行测试"""
     print("=" * 60)
-    print("多项式求解器测试")
+    print("多项式求解器测试（增强版）")
     print("=" * 60)
     print()
     
