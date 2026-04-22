@@ -1,8 +1,76 @@
-from flask import Flask, render_template, request, jsonify
-from polynomial_solver import PolynomialSolver
 import os
+import sys
+
+print('=' * 60)
+print('  多项式求根工具 - Web服务启动器')
+print('=' * 60)
+print()
+
+print('[步骤 1/4] 检查依赖...')
+print()
+
+missing_deps = []
+
+try:
+    from flask import Flask, render_template, request, jsonify, send_from_directory
+    print('[OK] flask 已安装')
+except ImportError:
+    print('[错误] flask 未安装')
+    missing_deps.append('flask')
+
+try:
+    from flask_cors import CORS
+    print('[OK] flask-cors 已安装')
+except ImportError:
+    print('[警告] flask-cors 未安装（跨域功能可能受限）')
+    missing_deps.append('flask-cors')
+
+try:
+    from polynomial_solver import PolynomialSolver
+    print('[OK] polynomial_solver 模块可用')
+except ImportError as e:
+    print(f'[错误] polynomial_solver 模块导入失败: {e}')
+    missing_deps.append('polynomial_solver')
+
+print()
+
+if missing_deps:
+    print('=' * 60)
+    print('  ❌ 依赖缺失！')
+    print('=' * 60)
+    print()
+    print('缺少以下依赖包：')
+    for dep in missing_deps:
+        print(f'  - {dep}')
+    print()
+    print('请运行以下命令安装依赖：')
+    print()
+    print('  pip install flask flask-cors')
+    print()
+    print('或者使用 python -m pip：')
+    print()
+    print('  python -m pip install flask flask-cors')
+    print()
+    print('安装完成后，请重新运行此脚本。')
+    print('=' * 60)
+    print()
+    
+    if 'flask' in missing_deps:
+        print('错误：flask 是必需的核心依赖，无法启动服务器。')
+        print()
+        input('按回车键退出...')
+        sys.exit(1)
+
+print('[步骤 2/4] 初始化Flask应用...')
 
 app = Flask(__name__)
+
+try:
+    CORS(app)
+    print('[OK] CORS 已启用')
+except:
+    print('[警告] CORS 未启用（flask-cors未安装）')
+    print('       如果从不同域名访问可能会有跨域问题。')
 
 @app.route('/')
 def index():

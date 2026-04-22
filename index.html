@@ -316,6 +316,13 @@
                 </div>
             </div>
             
+            <div class="info-section" id="server-status-section">
+                <h4 id="server-status-title">🔍 连接状态检测中...</h4>
+                <p id="server-status-message" style="color: #667eea;">
+                    正在检测后端服务器连接状态...
+                </p>
+            </div>
+            
             <div class="info-section">
                 <h4>ℹ️ 使用说明</h4>
                 <p>
@@ -449,9 +456,10 @@
                 
             } catch (error) {
                 resultSection.style.display = 'block';
+                const improvedError = improveErrorHandling(error);
                 resultSection.innerHTML = `
                     <div class="error-message">
-                        <strong>错误：</strong>${error.message}
+                        ${improvedError}
                     </div>
                 `;
             } finally {
@@ -514,7 +522,94 @@
             resultSection.innerHTML = html;
         }
 
+        function checkServerStatus() {
+            const isLocalFile = window.location.protocol === 'file:';
+            const statusSection = document.getElementById('server-status-section');
+            const statusTitle = document.getElementById('server-status-title');
+            const statusMessage = document.getElementById('server-status-message');
+            
+            if (isLocalFile) {
+                statusTitle.textContent = '⚠️ 检测到直接打开HTML文件';
+                statusTitle.style.color = '#dc3545';
+                statusMessage.innerHTML = `
+                    <strong style="color: #dc3545;">错误：您直接打开了HTML文件！</strong><br><br>
+                    本工具需要启动Flask后端服务器才能正常工作。<br><br>
+                    <strong>请按以下步骤操作：</strong><br>
+                    1. 打开终端或命令提示符<br>
+                    2. 进入项目目录：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">cd f:\\新建文件夹\\math\\polynomial\\polynomial</code><br>
+                    3. 安装依赖：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python -m pip install flask flask-cors</code><br>
+                    4. 启动服务器：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python app.py</code><br>
+                    5. 在浏览器中访问：<strong style="color: #667eea;">http://localhost:5000</strong><br><br>
+                    <strong style="color: #dc3545;">注意：</strong>不要直接双击打开HTML文件，必须通过服务器访问。
+                `;
+                statusMessage.style.color = '#333';
+                return;
+            }
+            
+            fetch('/api/solve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ coefficients: [1, -3, 2] })
+            })
+            .then(response => {
+                if (response.ok) {
+                    statusTitle.textContent = '✅ 服务器连接正常';
+                    statusTitle.style.color = '#28a745';
+                    statusMessage.innerHTML = `
+                        <strong style="color: #28a745;">后端服务器已成功连接！</strong><br><br>
+                        您现在可以正常使用多项式求根工具了。<br><br>
+                        当前访问地址：<strong style="color: #667eea;">${window.location.href}</strong>
+                    `;
+                    statusMessage.style.color = '#333';
+                } else {
+                    throw new Error('服务器响应错误');
+                }
+            })
+            .catch(error => {
+                statusTitle.textContent = '❌ 服务器连接失败';
+                statusTitle.style.color = '#dc3545';
+                statusMessage.innerHTML = `
+                    <strong style="color: #dc3545;">无法连接到后端服务器！</strong><br><br>
+                    错误信息：${error.message}<br><br>
+                    <strong>可能的原因：</strong><br>
+                    1. 后端服务器未启动<br>
+                    2. 依赖包未正确安装<br>
+                    3. 端口被占用<br><br>
+                    <strong>请按以下步骤操作：</strong><br>
+                    1. 检查是否已安装依赖：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python -m pip install flask flask-cors</code><br>
+                    2. 启动服务器：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python app.py</code><br>
+                    3. 确保通过 <strong style="color: #667eea;">http://localhost:5000</strong> 访问
+                `;
+                statusMessage.style.color = '#333';
+            });
+        }
+
+        function improveErrorHandling(error) {
+            let errorMessage = error.message;
+            
+            if (error.message.includes('Failed to fetch') || 
+                error.message.includes('NetworkError') ||
+                error.message.includes('拒绝连接')) {
+                errorMessage = `
+                    <strong style="color: #dc3545;">网络请求失败！</strong><br><br>
+                    <strong>可能的原因：</strong><br>
+                    1. 后端服务器未启动<br>
+                    2. 您直接打开了HTML文件（file://协议）<br>
+                    3. 网络连接问题<br>
+                    4. 依赖包未安装<br><br>
+                    <strong>解决方案：</strong><br>
+                    1. 确保已安装依赖：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python -m pip install flask flask-cors</code><br>
+                    2. 启动服务器：<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 4px; color: #333;">python app.py</code><br>
+                    3. 通过正确的地址访问：<strong style="color: #667eea;">http://localhost:5000</strong><br><br>
+                    <em>原始错误：${error.message}</em>
+                `;
+            }
+            
+            return errorMessage;
+        }
+
         updateCoefficientInputs();
+        checkServerStatus();
     </script>
 </body>
 </html>
